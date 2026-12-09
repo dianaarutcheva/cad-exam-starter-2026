@@ -107,8 +107,15 @@ export class TicketingStack extends cdk.Stack {
 
     ticketingTopic.addSubscription(
       new subs.LambdaSubscription(lambdaA, {
+        filterPolicy: {
+          event_type: sns.SubscriptionFilter.stringFilter({
+            allowlist: ["Concert", "Comedy", "Sport"],
+          }),
+        },
       })
     );
+
+    
 
     // Permissions
 
