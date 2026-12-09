@@ -50,6 +50,12 @@ export class TicketingStack extends cdk.Stack {
 
     // Integration infrastructure
   
+    const ordersPlacedTopic = new sns.Topic(this, "OrdersPlacedTopic");
+
+    const ticketsSoldQueue = new sqs.Queue(this, "TicketsSoldQ", {
+      receiveMessageWaitTime: cdk.Duration.seconds(6),
+    });
+
     const failedEventsQueue = new sqs.Queue(this, "FailedEventsQ", {
       receiveMessageWaitTime: cdk.Duration.seconds(6),
     });
@@ -94,6 +100,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        ORDERS_PLACED_TOPIC_ARN: ordersPlacedTopic.topicArn,
         TABLE_NAME: ordersTable.tableName,
         REGION: "eu-west-1",
       },
@@ -105,6 +112,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: eventsTable.tableName,
         REGION: "eu-west-1",
       },
     });
@@ -122,6 +130,14 @@ export class TicketingStack extends cdk.Stack {
       maxBatchingWindow: cdk.Duration.seconds(5),
     });
     lambdaC.addEventSource(orderEventSource);
+
+
+    const ticketsSoldEventSource = new events.SqsEventSource(ticketsSoldQueue, {
+      batchSize: 5,
+      maxBatchingWindow: cdk.Duration.seconds(5),
+    });
+    lambdaD.addEventSource(ticketsSoldEventSource);
+
 
 
     // Subscriptions
@@ -146,10 +162,21 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+
+    ordersPlacedTopic.addSubscription(
+      new subs.SqsSubscription(ticketsSoldQueue)
+    );
+
+
+
+
+
     // Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
     ordersTable.grantReadWriteData(lambdaC);
+    ordersPlacedTopic.grantPublish(lambdaC);
+    eventsTable.grantReadWriteData(lambdaD);
 
     // Output
 
